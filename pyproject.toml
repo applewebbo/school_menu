@@ -55,11 +55,11 @@ dependencies = [
   "croniter>=6.0.0",
   "django-active-link>=0.2.2",
   "django-redis>=5.4.0",
-  "google-genai>=2.17.0"
+  "google-genai>=2.17.0,<3"
 ]
 name = "school_menu"
 requires-python = ">= 3.14"
-version = "2026.6.2"
+version = "2026.6.3"
 
 [tool.bandit]
 skips = ["B101", "B311"]

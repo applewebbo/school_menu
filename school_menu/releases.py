@@ -10,6 +10,14 @@ from datetime import date
 
 RELEASES: list[dict] = [
     {
+        "version": "2026.6.3",
+        "date": date(2026, 12, 6),
+        "notes": [
+            "Aggiornamenti di sicurezza ai componenti interni del sito.",
+            "Manutenzione generale per mantenere la piattaforma affidabile e aggiornata.",
+        ],
+    },
+    {
         "version": "2026.6.2",
         "date": date(2026, 10, 31),
         "notes": [

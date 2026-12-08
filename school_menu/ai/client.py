@@ -12,7 +12,7 @@ Everything about what to send and what to do with the answer lives elsewhere.
 from dataclasses import dataclass, field
 from typing import Protocol
 
-import httpx
+import httpx2
 from django.conf import settings
 from django.utils.module_loading import import_string
 from google import genai
@@ -53,17 +53,17 @@ class GeminiClient:
     def extract(self, *, system_instruction, contents, schema):
         try:
             interaction = self._call(system_instruction, contents, schema)
-        # The SDK raises from three unrelated hierarchies: httpx, google.genai.errors and
+        # The SDK raises from three unrelated hierarchies: httpx2, google.genai.errors and
         # its own compat layer (rooted at GeminiNextGenAPIClientError, which descends from
         # plain Exception). Missing one means the failure escapes as UNKNOWN: not
         # refundable, and not retried.
-        except (httpx.TimeoutException, NoResponseError, APITimeoutError) as exc:
+        except (httpx2.TimeoutException, NoResponseError, APITimeoutError) as exc:
             raise ExtractionTimeout(str(exc)) from exc
         except (
             GenAiError,
             APIError,
             GeminiNextGenAPIClientError,
-            httpx.HTTPError,
+            httpx2.HTTPError,
         ) as exc:
             raise UpstreamError(str(exc)) from exc
         return ExtractionResponse(

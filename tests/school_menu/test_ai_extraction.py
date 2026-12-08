@@ -4,7 +4,7 @@ import base64
 import io
 from types import SimpleNamespace
 
-import httpx
+import httpx2
 import pytest
 from django.test import override_settings
 from google.genai._gaos.errors import GenAiError, NoResponseError
@@ -40,7 +40,7 @@ ESTIVO = Meal.Seasons.ESTIVO
 FAKES = "tests.school_menu.ai_fakes."
 
 # The SDK's own error classes all carry the request that failed.
-REQUEST = httpx.Request("POST", "https://example.invalid/")
+REQUEST = httpx2.Request("POST", "https://example.invalid/")
 
 
 def use(client_class, **extra):
@@ -622,9 +622,9 @@ class TestGeminiClient:
     @pytest.mark.parametrize(
         "raised",
         [
-            httpx.ConnectTimeout("lenta"),
+            httpx2.ConnectTimeout("lenta"),
             NoResponseError("nessuna risposta"),
-            # The SDK wraps transport failures in its own hierarchy, unrelated to httpx
+            # The SDK wraps transport failures in its own hierarchy, unrelated to httpx2
             # and to google.genai.errors: uncaught, these escape as UNKNOWN, which is not
             # refundable and is not retried.
             APITimeoutError(REQUEST),
@@ -637,9 +637,9 @@ class TestGeminiClient:
     @pytest.mark.parametrize(
         "raised",
         [
-            GenAiError("errore", httpx.Response(500)),
+            GenAiError("errore", httpx2.Response(500)),
             APIError(503, {"message": "non disponibile"}),
-            httpx.ConnectError("rete assente"),
+            httpx2.ConnectError("rete assente"),
             CompatAPIError("errore dell'sdk", REQUEST, body=None),
             APIConnectionError(message="connessione caduta", request=REQUEST),
         ],

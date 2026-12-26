@@ -191,8 +191,9 @@ src/intellisense.css
 # OVERMIND
 .overmind.sock
 
-# CLAUDE
+# CLAUDE / AGENTS
 .claude/
+.agents/
 .playwright-mcp/
 
 # NEWSLETTER DRAFTS (local-only, never committed)

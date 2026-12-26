@@ -21,9 +21,16 @@ from google.genai._gaos.lib.compat_errors import (
     APITimeoutError,
     GeminiNextGenAPIClientError,
 )
-from google.genai.errors import APIError
+from google.genai.errors import APIError, ContinuationInterruptedError
 
 from school_menu.ai.errors import AIDisabled, ExtractionTimeout, UpstreamError
+
+TIMEOUT_ERRORS = (
+    httpx2.TimeoutException,
+    NoResponseError,
+    APITimeoutError,
+    TimeoutError,
+)
 
 
 @dataclass(frozen=True)
@@ -45,20 +52,27 @@ class MenuExtractionClient(Protocol):
 class GeminiClient:
     """Single-shot call to the Gemini interactions API."""
 
-    def __init__(self):
+    def __init__(self, *, http_options: dict | None = None):
         if not settings.GEMINI_API_KEY:
             raise AIDisabled()
-        self._client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        self._client = genai.Client(
+            api_key=settings.GEMINI_API_KEY, http_options=http_options
+        )
 
     def extract(self, *, system_instruction, contents, schema):
         try:
             interaction = self._call(system_instruction, contents, schema)
-        # The SDK raises from three unrelated hierarchies: httpx2, google.genai.errors and
-        # its own compat layer (rooted at GeminiNextGenAPIClientError, which descends from
-        # plain Exception). Missing one means the failure escapes as UNKNOWN: not
-        # refundable, and not retried.
-        except (httpx2.TimeoutException, NoResponseError, APITimeoutError) as exc:
+        # The SDK raises from four unrelated hierarchies: httpx2, google.genai.errors
+        # (including ContinuationInterruptedError, which descends directly from Exception),
+        # its compat layer (rooted at GeminiNextGenAPIClientError), and Python's
+        # TimeoutError (ContinuationTimeoutError). Missing one means the failure escapes
+        # as UNKNOWN: not refundable, and not retried.
+        except TIMEOUT_ERRORS as exc:
             raise ExtractionTimeout(str(exc)) from exc
+        except ContinuationInterruptedError as exc:
+            if isinstance(exc.__cause__, TIMEOUT_ERRORS):
+                raise ExtractionTimeout(str(exc)) from exc
+            raise UpstreamError(str(exc)) from exc
         except (
             GenAiError,
             APIError,
@@ -73,9 +87,7 @@ class GeminiClient:
             else {},
         )
 
-    def _call(self, system_instruction, contents, schema):  # pragma: no cover
-        # The only line that needs the network, kept alone so everything around it stays
-        # testable: covering it would mean either a real API call or mocking the SDK.
+    def _call(self, system_instruction, contents, schema):
         return self._client.interactions.create(
             model=settings.GEMINI_MODEL,
             system_instruction=system_instruction,
@@ -88,6 +100,7 @@ class GeminiClient:
             generation_config={
                 "max_output_tokens": settings.AI_MENU_IMPORT_MAX_OUTPUT_TOKENS
             },
+            store=False,
             timeout=settings.AI_MENU_IMPORT_HTTP_TIMEOUT,
         )
 

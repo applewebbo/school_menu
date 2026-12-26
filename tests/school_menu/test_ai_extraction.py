@@ -2,6 +2,7 @@
 
 import base64
 import io
+import json
 from types import SimpleNamespace
 
 import httpx2
@@ -12,7 +13,7 @@ from google.genai._gaos.lib.compat_errors import APIConnectionError, APITimeoutE
 from google.genai._gaos.lib.compat_errors import APIError as CompatAPIError
 from google.genai._gaos.types.interactions.documentcontent import DocumentContent
 from google.genai._gaos.types.interactions.usage import Usage
-from google.genai.errors import APIError
+from google.genai.errors import APIError, ContinuationInterruptedError
 from openpyxl import Workbook
 from pydantic import ValidationError
 
@@ -41,6 +42,15 @@ FAKES = "tests.school_menu.ai_fakes."
 
 # The SDK's own error classes all carry the request that failed.
 REQUEST = httpx2.Request("POST", "https://example.invalid/")
+
+
+def _interrupted_with_cause(cause: Exception) -> ContinuationInterruptedError:
+    err = ContinuationInterruptedError(
+        "continuation interrupted",
+        continuation_token="tok-1",  # nosec B106
+    )
+    err.__cause__ = cause
+    return err
 
 
 def use(client_class, **extra):
@@ -628,6 +638,10 @@ class TestGeminiClient:
             # and to google.genai.errors: uncaught, these escape as UNKNOWN, which is not
             # refundable and is not retried.
             APITimeoutError(REQUEST),
+            TimeoutError("continuation deadline expired"),
+            _interrupted_with_cause(TimeoutError("hop timed out")),
+            _interrupted_with_cause(httpx2.ReadTimeout("hop read timed out")),
+            _interrupted_with_cause(APITimeoutError(REQUEST)),
         ],
     )
     def test_no_answer_in_time_is_a_timeout(self, raised):
@@ -642,8 +656,75 @@ class TestGeminiClient:
             httpx2.ConnectError("rete assente"),
             CompatAPIError("errore dell'sdk", REQUEST, body=None),
             APIConnectionError(message="connessione caduta", request=REQUEST),
+            _interrupted_with_cause(APIError(503, {"message": "hop failed"})),
+            _interrupted_with_cause(httpx2.ConnectError("hop dropped")),
+            ContinuationInterruptedError("interrupted without cause"),
         ],
     )
     def test_a_transport_failure_is_an_upstream_error(self, raised):
         with pytest.raises(UpstreamError):
             self.build(raised).extract(system_instruction="", contents=[], schema={})
+
+    def test_call_serialises_request_with_store_false_and_parses_response(self):
+        captured = {}
+
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            captured["body"] = json.loads(request.content.decode())
+            return httpx2.Response(
+                200,
+                headers={"content-type": "application/json"},
+                json={
+                    "id": "int_test_1",
+                    "status": "completed",
+                    "steps": [
+                        {
+                            "type": "model_output",
+                            "content": [
+                                {"type": "text", "text": '{"rows": [], "warnings": []}'}
+                            ],
+                        }
+                    ],
+                    "usage": {
+                        "total_tokens": 77,
+                        "input_tokens": 25,
+                        "output_tokens": 52,
+                    },
+                },
+            )
+
+        http_client = httpx2.Client(transport=httpx2.MockTransport(handler))
+        schema = schemas.json_schema(SIMPLE)
+        contents = [
+            {
+                "type": "document",
+                "mime_type": "application/pdf",
+                "data": base64.b64encode(b"%PDF-1.4\n").decode("ascii"),
+            }
+        ]
+        with override_settings(
+            GEMINI_API_KEY="chiave-di-prova",
+            GEMINI_MODEL="gemini-2.5-flash",
+            AI_MENU_IMPORT_MAX_OUTPUT_TOKENS=2048,
+            AI_MENU_IMPORT_HTTP_TIMEOUT=30,
+        ):
+            client = GeminiClient(http_options={"httpx_client": http_client})
+            response = client.extract(
+                system_instruction="estrai il menu",
+                contents=contents,
+                schema=schema,
+            )
+
+        assert captured["body"]["model"] == "gemini-2.5-flash"
+        assert captured["body"]["system_instruction"] == "estrai il menu"
+        assert captured["body"]["store"] is False
+        assert captured["body"]["generation_config"] == {"max_output_tokens": 2048}
+        assert captured["body"]["response_format"] == {
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": schema,
+        }
+        assert captured["body"]["input"] == [
+            {"type": "user_input", "content": contents}
+        ]
+        assert response.text == '{"rows": [], "warnings": []}'
+        assert response.usage["total_tokens"] == 77

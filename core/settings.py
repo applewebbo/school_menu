@@ -256,10 +256,12 @@ COOKIEBANNER = {
 # DJANGO-TAILWIND-CLI
 TAILWIND_CLI_SRC_CSS = "src/source.css"
 TAILWIND_CLI_USE_DAISY_UI = True
-# The image sets this to the CLI version it baked in, so the runtime looks for that exact
-# file instead of asking GitHub for `latest` and downloading ~120MB at start (#248).
-# Unset in development, where following the latest release is what we want.
+TAILWIND_CLI_DAISY_UI_SOURCE = "plugin"
+# The image sets these to the CLI and daisyUI versions it baked in, so the runtime
+# looks for those exact files instead of asking GitHub for `latest` and downloading
+# them at start (#248). Unset in development, where following the latest release is what we want.
 TAILWIND_CLI_VERSION = env("TAILWIND_CLI_VERSION", default="latest")
+TAILWIND_CLI_DAISY_UI_VERSION = env("TAILWIND_CLI_DAISY_UI_VERSION", default="latest")
 
 # DJANGO-PWA
 PWA_APP_NAME = "Menu Scolastico"
@@ -318,7 +320,7 @@ DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
 
 # APP-SPECIFIC SETTINGS
 ENABLE_SCHOOL_DATE_CHECK = env.bool("ENABLE_SCHOOL_DATE_CHECK", default=True)
-APP_VERSION = "2026.6.3"
+APP_VERSION = "2026.6.4"
 
 # ADS (#320) and SUPPORT BANNER (#326): both toggled from the admin's "Impostazioni
 # del sito" singleton (school_menu.models.SiteSettings, #327), not from env vars —

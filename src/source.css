@@ -42,8 +42,9 @@
 @variant htmx-added (&.htmx-added, .htmx-added &);
 
 /* Plugin imports */
-@plugin "daisyui";
-@plugin "daisyui/theme" {
+@source not "../.django_tailwind_cli/daisyui{,*}.mjs";
+@plugin "../.django_tailwind_cli/daisyui.mjs";
+@plugin "../.django_tailwind_cli/daisyui-theme.mjs" {
   name: "light";
   default: true;
   prefersdark: false;
@@ -57,7 +58,7 @@
   --color-base-200: oklch(97% 0 0);
   --color-base-300: oklch(94% 0 0);
 }
-@plugin "daisyui/theme" {
+@plugin "../.django_tailwind_cli/daisyui-theme.mjs" {
   name: "dim";
   prefersdark: true;
   --radius-field: 0.35rem;

@@ -570,7 +570,7 @@ class TestSchoolClosureForm:
         school = school_factory()
         for day in range(MAX_SCHOOL_CLOSURES):
             school_closure_factory(school=school, date=date(2026, 12, 1 + day))
-        form = SchoolClosureForm(data={"date": date(2026, 12, 20)}, school=school)
+        form = SchoolClosureForm(data={"date": date(2026, 12, 21)}, school=school)
 
         assert form.is_valid() is False
 

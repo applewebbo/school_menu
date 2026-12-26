@@ -13,6 +13,7 @@ from school_menu.cache import (
     get_meal_cache_key,
     get_school_menu_cache_key,
     get_types_menu_cache_key,
+    invalidate_closure_dates,
     invalidate_meal_cache,
     invalidate_school_cache,
     invalidate_school_list_cache,
@@ -207,6 +208,10 @@ class TestCacheInvalidation:
 
             # Verify it returns the total number of deleted keys (5 per pattern * 7 patterns)
             assert result == 35
+
+            # When delete_pattern is present, invalidate_closure_dates is a no-op
+            invalidate_closure_dates(school_id, date(2026, 12, 8))
+            mock_cache.delete.assert_not_called()
 
     @override_settings(
         CACHES={

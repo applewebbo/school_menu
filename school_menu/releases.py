@@ -10,6 +10,15 @@ from datetime import date
 
 RELEASES: list[dict] = [
     {
+        "version": "2026.6.4",
+        "date": date(2026, 12, 26),
+        "notes": [
+            "Novità: oltre ai singoli giorni di chiusura straordinaria (fino a 5), le scuole possono ora impostare fino a 2 periodi di chiusura prolungati (ad esempio per le vacanze natalizie o pasquali).",
+            "Corretto un problema per cui l'aggiunta o la rimozione di una chiusura straordinaria poteva non aggiornare subito il menu del giorno mostrato sul sito.",
+            "Aggiornato l'assistente per l'importazione automatica dei menu, evitando anche la memorizzazione temporanea delle richieste sui server esterni.",
+        ],
+    },
+    {
         "version": "2026.6.3",
         "date": date(2026, 12, 6),
         "notes": [

@@ -47,15 +47,16 @@ RUN uv venv && \
 # Activate virtual env for subsequent commands
 ENV PATH="/app/.venv/bin:$PATH"
 
-# Pre-download the Tailwind CSS CLI to avoid the ~120MB runtime download on every start
-# (entrypoint.sh runs `tailwind build --force`).
-# IMPORTANT: keep TAILWIND_VERSION aligned with the version django-tailwind-cli expects
-# (the release skill verifies this on every release). The filename must match what
-# django-tailwind-cli resolves, otherwise it silently downloads the binary again.
-ARG TAILWIND_VERSION=2.10.35
-# Pin the runtime to the version baked above: left on the default `latest`, the app would
-# ask GitHub which version to look for and miss the file as soon as upstream moves on.
+# Pre-download the official Tailwind CSS CLI and daisyUI ESM bundles to avoid runtime
+# downloads on every start (entrypoint.sh runs `tailwind build --force`).
+# IMPORTANT: keep TAILWIND_VERSION and DAISYUI_VERSION aligned with the versions
+# django-tailwind-cli expects (the release skill verifies this on every release).
+ARG TAILWIND_VERSION=4.3.5
+ARG DAISYUI_VERSION=5.8.3
+# Pin the runtime to the versions baked above: left on the default `latest`, the app would
+# ask GitHub which version to look for and miss the files as soon as upstream moves on.
 ENV TAILWIND_CLI_VERSION=${TAILWIND_VERSION}
+ENV TAILWIND_CLI_DAISY_UI_VERSION=${DAISYUI_VERSION}
 RUN mkdir -p /app/.django_tailwind_cli \
   && ARCH="$(dpkg --print-architecture)" \
   && case "$ARCH" in \
@@ -63,9 +64,14 @@ RUN mkdir -p /app/.django_tailwind_cli \
        arm64)  TW_ARCH="arm64" ;; \
        *) echo "Unsupported arch: $ARCH" >&2; exit 1 ;; \
      esac \
-  && curl -fsSL "https://github.com/dobicinaitis/tailwind-cli-extra/releases/download/v${TAILWIND_VERSION}/tailwindcss-extra-linux-${TW_ARCH}" \
-     -o "/app/.django_tailwind_cli/tailwindcss-extra-linux-${TW_ARCH}-${TAILWIND_VERSION}" \
-  && chmod +x "/app/.django_tailwind_cli/tailwindcss-extra-linux-${TW_ARCH}-${TAILWIND_VERSION}"
+  && curl -fsSL "https://github.com/tailwindlabs/tailwindcss/releases/download/v${TAILWIND_VERSION}/tailwindcss-linux-${TW_ARCH}" \
+     -o "/app/.django_tailwind_cli/tailwindcss-linux-${TW_ARCH}-${TAILWIND_VERSION}" \
+  && chmod +x "/app/.django_tailwind_cli/tailwindcss-linux-${TW_ARCH}-${TAILWIND_VERSION}" \
+  && curl -fsSL "https://github.com/saadeghi/daisyui/releases/download/v${DAISYUI_VERSION}/daisyui.mjs" \
+     -o "/app/.django_tailwind_cli/daisyui.mjs" \
+  && curl -fsSL "https://github.com/saadeghi/daisyui/releases/download/v${DAISYUI_VERSION}/daisyui-theme.mjs" \
+     -o "/app/.django_tailwind_cli/daisyui-theme.mjs" \
+  && printf "%s\n" "${DAISYUI_VERSION}" > "/app/.django_tailwind_cli/daisyui.version"
 
 # Copy the rest of the application code
 COPY . .

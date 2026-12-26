@@ -4,9 +4,10 @@
      x-data
      {% if oob %}hx-swap-oob="true"{% endif %}>
     <div class="mb-2 flex flex-col items-center gap-2 sm:flex-row sm:justify-between">
-        <div class="flex items-center justify-center sm:justify-start">
+        <div class="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
             <h4 class="text-lg font-bold tracking-tight">Chiusure Straordinarie</h4>
-            <span class="badge badge-sm badge-neutral badge-outline ms-2">{{ closures.count }}/5</span>
+            <span class="badge badge-sm badge-neutral badge-outline">{{ single_closures_count }}/{{ max_single_closures }} giorni</span>
+            <span class="badge badge-sm badge-neutral badge-outline">{{ period_closures_count }}/{{ max_period_closures }} periodi</span>
         </div>
         {% if can_add_closure %}
             <button class="btn btn-xs btn-outline btn-secondary dark:btn-soft hidden items-center justify-center sm:inline-flex"
@@ -22,10 +23,21 @@
     <div class="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
         {% for closure in closures %}
             <div class="flex items-center">
-                <h5 class="mr-8 grow font-medium md:grow-0">{{ closure.date|date:"d/m/Y" }}</h5>
+                <h5 class="mr-8 grow font-medium md:grow-0">
+                    {% if closure.is_period %}
+                        {{ closure.date|date:"d/m/Y" }} – {{ closure.end_date|date:"d/m/Y" }}
+                        <span class="badge badge-xs badge-soft badge-secondary ms-1">Periodo</span>
+                    {% else %}
+                        {{ closure.date|date:"d/m/Y" }}
+                    {% endif %}
+                </h5>
                 <button class="btn btn-xs btn-outline btn-error group dark:btn-soft inline-flex items-center"
                         hx-delete="{% url 'school_menu:closure_delete' closure.pk %}"
-                        hx-confirm="Confermi l'eliminazione della chiusura del {{ closure.date|date:'d/m/Y' }}?"
+                        {% if closure.is_period %}
+                            hx-confirm="Confermi l'eliminazione del periodo di chiusura dal {{ closure.date|date:'d/m/Y' }} al {{ closure.end_date|date:'d/m/Y' }}?"
+                        {% else %}
+                            hx-confirm="Confermi l'eliminazione della chiusura del {{ closure.date|date:'d/m/Y' }}?"
+                        {% endif %}
                         hx-target="#closures"
                         hx-swap="outerHTML">
                     Elimina

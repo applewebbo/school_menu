@@ -847,6 +847,18 @@ class TestGetClosure:
 
         assert get_closure(school, date(2026, 12, 25)) is False
 
+    def test_returns_true_within_extended_closure_period(self):
+        school = SchoolFactory()
+        SchoolClosureFactory(
+            school=school, date=date(2026, 12, 23), end_date=date(2027, 1, 6)
+        )
+
+        assert get_closure(school, date(2026, 12, 22)) is False
+        assert get_closure(school, date(2026, 12, 23)) is True
+        assert get_closure(school, date(2026, 12, 30)) is True
+        assert get_closure(school, date(2027, 1, 6)) is True
+        assert get_closure(school, date(2027, 1, 7)) is False
+
     def test_zero_queries_when_school_has_no_closures(self, django_assert_num_queries):
         """Mirrors decision 5's zero-extra-query guarantee for get_special_meal:
         schools without closures pay zero extra queries on the public menu

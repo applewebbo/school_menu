@@ -10,6 +10,7 @@ from django.utils.translation import gettext_lazy as _
 
 from school_menu.cache import (
     get_cached_or_query,
+    invalidate_closure_dates,
     invalidate_meal_cache,
     invalidate_school_cache,
     invalidate_site_settings_cache,
@@ -248,17 +249,21 @@ def _sync_has_special_days(school_id: int) -> None:
 
 
 MAX_SCHOOL_CLOSURES = 5
+MAX_SCHOOL_CLOSURE_PERIODS = 2
 
 
 class SchoolClosure(models.Model):
-    """An extraordinary closure day (holiday, strike, ...) for a school (#333).
+    """An extraordinary closure day or extended period for a school (#333, #336).
 
     Unlike special days, a closure applies regardless of menu_type/annual_menu:
     it overrides the daily menu display and notification with a "closed" message.
+    When ``end_date`` is None, it represents a single closure day; when set,
+    it represents an inclusive closure period from ``date`` to ``end_date``.
     """
 
     school = models.ForeignKey("School", on_delete=models.CASCADE)
     date = models.DateField()
+    end_date = models.DateField(null=True, blank=True)
 
     class Meta:
         verbose_name = "chiusura straordinaria"
@@ -273,18 +278,31 @@ class SchoolClosure(models.Model):
         ]
         ordering = ["-date"]
 
+    @property
+    def is_period(self) -> bool:
+        return self.end_date is not None
+
     def __str__(self):
+        if self.end_date:
+            return (
+                f"{self.school.name} "
+                f"[chiusura {self.date:%d/%m/%Y} - {self.end_date:%d/%m/%Y}]"
+            )
         return f"{self.school.name} [chiusura {self.date:%d/%m/%Y}]"
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
         invalidate_meal_cache(self.school_id)
+        invalidate_closure_dates(self.school_id, self.date, self.end_date)
         _sync_has_closures(self.school_id)
 
     def delete(self, *args, **kwargs):
         school_id = self.school_id
+        start_date = self.date
+        end_date = self.end_date
         super().delete(*args, **kwargs)
         invalidate_meal_cache(school_id)
+        invalidate_closure_dates(school_id, start_date, end_date)
         _sync_has_closures(school_id)
 
 

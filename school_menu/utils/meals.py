@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 
 from school_menu.cache import get_cached_or_query
@@ -280,7 +281,10 @@ def get_closure(school: School, target_date) -> bool:
     cache_key = f"school_closure:{school.id}:{target_date.isoformat()}"
 
     def query_closure():
-        return SchoolClosure.objects.filter(school=school, date=target_date).exists()
+        return SchoolClosure.objects.filter(
+            Q(date=target_date) | Q(date__lte=target_date, end_date__gte=target_date),
+            school=school,
+        ).exists()
 
     return get_cached_or_query(cache_key, query_closure, timeout=CACHE_TTL_24_HOURS)
 

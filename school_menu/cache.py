@@ -15,6 +15,7 @@ Default TTL: 24 hours (86400 seconds)
 
 import logging
 from collections.abc import Callable
+from datetime import date, timedelta
 from typing import Any
 
 from django.core.cache import cache
@@ -211,6 +212,7 @@ def invalidate_meal_cache(school_id: int) -> int:
         f"*meals:{school_id}:*",  # Weekly meals
         f"*annual_meals:{school_id}:*",  # Annual meals
         f"*special_meal:{school_id}:*",  # Special per-day override meals
+        f"*school_closure:{school_id}:*",  # Extraordinary closures
         f"*types_menu:{school_id}*",  # Types menus
         "*json_api*",  # JSON API cache (all schools, as cache_page uses complex keys)
     ]
@@ -223,6 +225,19 @@ def invalidate_meal_cache(school_id: int) -> int:
     # In these cases, we can't use pattern matching, so just return 0
 
     return total_deleted
+
+
+def invalidate_closure_dates(
+    school_id: int, start_date: date, end_date: date | None = None
+) -> None:
+    """Clear closure cache keys for non-pattern cache backends (e.g. LocMemCache)."""
+    if hasattr(cache, "delete_pattern"):
+        return
+    last_date = end_date or start_date
+    current = start_date
+    while current <= last_date:
+        cache.delete(f"school_closure:{school_id}:{current.isoformat()}")
+        current += timedelta(days=1)
 
 
 def invalidate_school_cache(school_id: int, school_slug: str | None = None) -> int:

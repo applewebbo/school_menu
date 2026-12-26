@@ -1,10 +1,12 @@
 """Tests for cache utility functions."""
 
 import logging
+from datetime import date
 from unittest.mock import MagicMock, patch
 
 import pytest
 from django.core.cache import cache
+from django.test import override_settings
 
 from school_menu.cache import (
     get_cached_or_query,
@@ -18,6 +20,8 @@ from school_menu.cache import (
     invalidate_school_page,
     invalidate_types_menu,
 )
+from school_menu.utils.meals import get_closure
+from tests.school_menu.factories import SchoolClosureFactory, SchoolFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -188,20 +192,45 @@ class TestCacheInvalidation:
             result = invalidate_meal_cache(school_id)
 
             # Verify delete_pattern was called with correct patterns
-            assert mock_cache.delete_pattern.call_count == 6
+            assert mock_cache.delete_pattern.call_count == 7
             expected_patterns = [
                 f"*meal:{school_id}:*",
                 f"*meals:{school_id}:*",
                 f"*annual_meals:{school_id}:*",
                 f"*special_meal:{school_id}:*",
+                f"*school_closure:{school_id}:*",
                 f"*types_menu:{school_id}*",
                 "*json_api*",
             ]
             for pattern in expected_patterns:
                 mock_cache.delete_pattern.assert_any_call(pattern)
 
-            # Verify it returns the total number of deleted keys (5 per pattern * 6 patterns)
-            assert result == 30
+            # Verify it returns the total number of deleted keys (5 per pattern * 7 patterns)
+            assert result == 35
+
+    @override_settings(
+        CACHES={
+            "default": {
+                "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                "LOCATION": "closure-invalidation-test",
+            }
+        }
+    )
+    def test_closure_save_and_delete_invalidate_locmem_cache(self):
+        """Adding or deleting a SchoolClosure invalidates cached get_closure() results (#337)."""
+        cache.clear()
+        school = SchoolFactory()
+        target_day = date(2026, 12, 24)
+
+        assert get_closure(school, target_day) is False
+
+        closure = SchoolClosureFactory(
+            school=school, date=date(2026, 12, 23), end_date=date(2026, 12, 26)
+        )
+        assert get_closure(school, target_day) is True
+
+        closure.delete()
+        assert get_closure(school, target_day) is False
 
     def test_invalidate_school_cache_fallback(self):
         """

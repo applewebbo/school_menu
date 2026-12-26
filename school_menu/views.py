@@ -48,6 +48,7 @@ from school_menu.forms import (
 )
 from school_menu.menu_import_views import stage_csv_rows
 from school_menu.models import (
+    MAX_SCHOOL_CLOSURE_PERIODS,
     MAX_SCHOOL_CLOSURES,
     MAX_SPECIAL_DAYS,
     AnnualMeal,
@@ -842,11 +843,21 @@ def special_day_delete(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 def _closures_context(school: School) -> dict[str, Any]:
-    closures = SchoolClosure.objects.filter(school=school)
+    closures = list(SchoolClosure.objects.filter(school=school))
+    period_count = sum(1 for c in closures if c.is_period)
+    single_count = len(closures) - period_count
+    can_add_single = single_count < MAX_SCHOOL_CLOSURES
+    can_add_period = period_count < MAX_SCHOOL_CLOSURE_PERIODS
     return {
         "school": school,
         "closures": closures,
-        "can_add_closure": closures.count() < MAX_SCHOOL_CLOSURES,
+        "single_closures_count": single_count,
+        "period_closures_count": period_count,
+        "max_single_closures": MAX_SCHOOL_CLOSURES,
+        "max_period_closures": MAX_SCHOOL_CLOSURE_PERIODS,
+        "can_add_single_closure": can_add_single,
+        "can_add_period_closure": can_add_period,
+        "can_add_closure": can_add_single or can_add_period,
     }
 
 
@@ -859,12 +870,25 @@ def closures_partial(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def closure_create(request: HttpRequest) -> HttpResponse:
-    """Add a closure to the authenticated user's school, via a modal form (#333)."""
+    """Add a closure day or period to the authenticated user's school (#333, #336)."""
     school = get_object_or_404(School, user=request.user)
     if request.method == "POST":
-        # Blocks a direct POST past the "+" button, which the template already
-        # hides once the limit is reached.
-        if SchoolClosure.objects.filter(school=school).count() >= MAX_SCHOOL_CLOSURES:
+        # Blocks a direct POST past the "+" button when the corresponding limit is reached.
+        end_date_raw = request.POST.get("end_date", "").strip()
+        date_raw = request.POST.get("date", "").strip()
+        is_period = bool(end_date_raw) and end_date_raw != date_raw
+        if is_period:
+            if (
+                SchoolClosure.objects.filter(
+                    school=school, end_date__isnull=False
+                ).count()
+                >= MAX_SCHOOL_CLOSURE_PERIODS
+            ):
+                return HttpResponseForbidden()
+        elif (
+            SchoolClosure.objects.filter(school=school, end_date__isnull=True).count()
+            >= MAX_SCHOOL_CLOSURES
+        ):
             return HttpResponseForbidden()
         form = SchoolClosureForm(request.POST, school=school)
         if form.is_valid():

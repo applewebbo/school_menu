@@ -2,6 +2,7 @@ from crispy_forms.helper import FormHelper
 from crispy_forms.layout import HTML, Button, Div, Field, Fieldset, Layout, Submit
 from django import forms
 from django.conf import settings
+from django.db.models import Q
 from django.template.defaultfilters import slugify
 from django.urls import reverse
 from django.utils.safestring import mark_safe
@@ -18,6 +19,7 @@ from school_menu.ai.normalise import (
 )
 from school_menu.constants import FIRST_WEEKEND_DAY
 from school_menu.models import (
+    MAX_SCHOOL_CLOSURE_PERIODS,
     MAX_SCHOOL_CLOSURES,
     MAX_SPECIAL_DAYS,
     DetailedMeal,
@@ -590,15 +592,20 @@ class SpecialDetailedMealForm(
 
 
 class SchoolClosureForm(DaisyErrorClassMixin, forms.ModelForm):
-    """Add/edit form for an extraordinary closure day (#333), mirroring the
-    weekend/duplicate/max-count validation of SpecialMealFormMixin."""
+    """Add/edit form for an extraordinary closure day or extended period (#333, #336)."""
 
     class Meta:
         model = SchoolClosure
-        fields = ["date"]
-        labels = {"date": "Data"}
+        fields = ["date", "end_date"]
+        labels = {
+            "date": "Data (o inizio periodo)",
+            "end_date": "Data fine periodo (opzionale)",
+        }
         widgets = {
             "date": forms.DateInput(
+                attrs={"type": "date", "class": "input input-sm w-full"}
+            ),
+            "end_date": forms.DateInput(
                 attrs={"type": "date", "class": "input input-sm w-full"}
             ),
         }
@@ -608,29 +615,73 @@ class SchoolClosureForm(DaisyErrorClassMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.helper = FormHelper()
         self.helper.form_tag = False
-        self.helper.layout = Layout("date")
-
-    def clean_date(self):
-        closure_date = self.cleaned_data["date"]
-        if closure_date.weekday() >= FIRST_WEEKEND_DAY:
-            raise forms.ValidationError(
-                "La data selezionata cade in un giorno di weekend (sabato o domenica)."
-            )
-        existing = SchoolClosure.objects.filter(school=self.school, date=closure_date)
-        if self.instance.pk:
-            existing = existing.exclude(pk=self.instance.pk)
-        if existing.exists():
-            raise forms.ValidationError("Esiste già una chiusura per questa data.")
-        return closure_date
+        self.helper.layout = Layout("date", "end_date")
 
     def clean(self):
         cleaned_data = super().clean()
-        if not self.instance.pk:
-            count = SchoolClosure.objects.filter(school=self.school).count()
-            if count >= MAX_SCHOOL_CLOSURES:
+        closure_date = cleaned_data.get("date")
+        end_date = cleaned_data.get("end_date")
+
+        if not closure_date:
+            return cleaned_data
+
+        # Normalize a single-day range to a single closure
+        if end_date == closure_date:
+            end_date = None
+            cleaned_data["end_date"] = None
+
+        if end_date is not None and end_date < closure_date:
+            self.add_error(
+                "end_date",
+                "La data di fine periodo deve essere successiva alla data di inizio.",
+            )
+            return cleaned_data
+
+        is_period = end_date is not None
+
+        if not is_period and closure_date.weekday() >= FIRST_WEEKEND_DAY:
+            self.add_error(
+                "date",
+                "La data selezionata cade in un giorno di weekend (sabato o domenica).",
+            )
+            return cleaned_data
+
+        existing = SchoolClosure.objects.filter(school=self.school)
+        if self.instance.pk:
+            existing = existing.exclude(pk=self.instance.pk)
+
+        if is_period:
+            overlaps = existing.filter(
+                Q(date__gte=closure_date, date__lte=end_date)
+                | Q(date__lte=end_date, end_date__gte=closure_date)
+            ).exists()
+            if overlaps:
                 raise forms.ValidationError(
-                    f"Puoi creare al massimo {MAX_SCHOOL_CLOSURES} chiusure straordinarie."
+                    "Il periodo selezionato si sovrappone a una chiusura già esistente."
                 )
+        else:
+            overlaps = existing.filter(
+                Q(date=closure_date)
+                | Q(date__lte=closure_date, end_date__gte=closure_date)
+            ).exists()
+            if overlaps:
+                self.add_error("date", "Esiste già una chiusura per questa data.")
+                return cleaned_data
+
+        if not self.instance.pk:
+            if is_period:
+                period_count = existing.filter(end_date__isnull=False).count()
+                if period_count >= MAX_SCHOOL_CLOSURE_PERIODS:
+                    raise forms.ValidationError(
+                        f"Puoi creare al massimo {MAX_SCHOOL_CLOSURE_PERIODS} periodi di chiusura prolungati."
+                    )
+            else:
+                single_count = existing.filter(end_date__isnull=True).count()
+                if single_count >= MAX_SCHOOL_CLOSURES:
+                    raise forms.ValidationError(
+                        f"Puoi creare al massimo {MAX_SCHOOL_CLOSURES} chiusure straordinarie."
+                    )
+
         return cleaned_data
 
     def save(self, *args, **kwargs):

@@ -2854,6 +2854,12 @@ class TestClosuresPartialView(TestCase):
         school = SchoolFactory(user=user)
         for day in range(5):
             SchoolClosureFactory(school=school, date=date(2026, 12, 1 + day))
+        for idx in range(2):
+            SchoolClosureFactory(
+                school=school,
+                date=date(2026, 10 + idx, 1),
+                end_date=date(2026, 10 + idx, 5),
+            )
 
         with self.login(user):
             response = self.get("school_menu:closures")
@@ -2861,6 +2867,20 @@ class TestClosuresPartialView(TestCase):
         self.response_200(response)
         assert response.context["can_add_closure"] is False
         self.assertContains(response, "Limite massimo")
+
+    def test_keeps_add_button_when_only_single_limit_reached(self):
+        user = self.make_user()
+        school = SchoolFactory(user=user)
+        for day in range(5):
+            SchoolClosureFactory(school=school, date=date(2026, 12, 1 + day))
+
+        with self.login(user):
+            response = self.get("school_menu:closures")
+
+        self.response_200(response)
+        assert response.context["can_add_single_closure"] is False
+        assert response.context["can_add_period_closure"] is True
+        assert response.context["can_add_closure"] is True
 
     def test_requires_login(self):
         response = self.get("school_menu:closures")
@@ -2919,6 +2939,42 @@ class TestClosureCreateView(TestCase):
 
         self.response_403(response)
         assert school.schoolclosure_set.count() == 5
+
+    def test_post_creates_extended_closure_period(self):
+        user = self.make_user()
+        school = SchoolFactory(user=user)
+
+        with self.login(user):
+            response = self.post(
+                "school_menu:closure_create",
+                data={"date": "2026-12-23", "end_date": "2027-01-06"},
+            )
+
+        self.response_200(response)
+        assertTemplateUsed(response, "partials/_closures.html")
+        closure = school.schoolclosure_set.get()
+        assert closure.date == date(2026, 12, 23)
+        assert closure.end_date == date(2027, 1, 6)
+        assert closure.is_period is True
+
+    def test_post_rejects_beyond_period_limit(self):
+        user = self.make_user()
+        school = SchoolFactory(user=user)
+        for idx in range(2):
+            SchoolClosureFactory(
+                school=school,
+                date=date(2026, 10 + idx, 1),
+                end_date=date(2026, 10 + idx, 5),
+            )
+
+        with self.login(user):
+            response = self.post(
+                "school_menu:closure_create",
+                data={"date": "2026-12-23", "end_date": "2027-01-06"},
+            )
+
+        self.response_403(response)
+        assert school.schoolclosure_set.filter(end_date__isnull=False).count() == 2
 
     def test_requires_login(self):
         response = self.get("school_menu:closure_create")

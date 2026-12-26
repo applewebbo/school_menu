@@ -14,7 +14,13 @@ from school_menu.forms import (
     UploadMenuForm,
     allowed_upload_accept,
 )
-from school_menu.models import MAX_SCHOOL_CLOSURES, MAX_SPECIAL_DAYS, Meal, School
+from school_menu.models import (
+    MAX_SCHOOL_CLOSURE_PERIODS,
+    MAX_SCHOOL_CLOSURES,
+    MAX_SPECIAL_DAYS,
+    Meal,
+    School,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -567,3 +573,91 @@ class TestSchoolClosureForm:
         form = SchoolClosureForm(data={"date": date(2026, 12, 20)}, school=school)
 
         assert form.is_valid() is False
+
+    def test_extended_period_valid(self, school_factory):
+        school = school_factory()
+        form = SchoolClosureForm(
+            data={"date": date(2026, 12, 23), "end_date": date(2027, 1, 6)},
+            school=school,
+        )
+
+        assert form.is_valid() is True, form.errors
+        closure = form.save()
+        assert closure.is_period is True
+        assert closure.date == date(2026, 12, 23)
+        assert closure.end_date == date(2027, 1, 6)
+
+    def test_same_start_and_end_date_normalizes_to_single_day(self, school_factory):
+        school = school_factory()
+        form = SchoolClosureForm(
+            data={"date": date(2026, 12, 8), "end_date": date(2026, 12, 8)},
+            school=school,
+        )
+
+        assert form.is_valid() is True, form.errors
+        closure = form.save()
+        assert closure.end_date is None
+        assert closure.is_period is False
+
+    def test_rejects_end_date_before_start_date(self, school_factory):
+        school = school_factory()
+        form = SchoolClosureForm(
+            data={"date": date(2026, 12, 23), "end_date": date(2026, 12, 20)},
+            school=school,
+        )
+
+        assert form.is_valid() is False
+        assert "end_date" in form.errors
+
+    def test_rejects_overlapping_period_and_single_closure(
+        self, school_factory, school_closure_factory
+    ):
+        school = school_factory()
+        school_closure_factory(
+            school=school, date=date(2026, 12, 23), end_date=date(2027, 1, 6)
+        )
+
+        single_inside = SchoolClosureForm(
+            data={"date": date(2026, 12, 29)}, school=school
+        )
+        assert single_inside.is_valid() is False
+        assert "date" in single_inside.errors
+
+        overlapping_period = SchoolClosureForm(
+            data={"date": date(2027, 1, 4), "end_date": date(2027, 1, 10)},
+            school=school,
+        )
+        assert overlapping_period.is_valid() is False
+
+    def test_rejects_beyond_max_closure_periods_but_allows_single(
+        self, school_factory, school_closure_factory
+    ):
+        school = school_factory()
+        for idx in range(MAX_SCHOOL_CLOSURE_PERIODS):
+            school_closure_factory(
+                school=school,
+                date=date(2026, 10 + idx, 1),
+                end_date=date(2026, 10 + idx, 5),
+            )
+
+        period_form = SchoolClosureForm(
+            data={"date": date(2026, 12, 23), "end_date": date(2027, 1, 6)},
+            school=school,
+        )
+        assert period_form.is_valid() is False
+
+        single_form = SchoolClosureForm(data={"date": date(2026, 12, 8)}, school=school)
+        assert single_form.is_valid() is True, single_form.errors
+
+    def test_allows_period_when_single_limit_reached(
+        self, school_factory, school_closure_factory
+    ):
+        school = school_factory()
+        for day in range(MAX_SCHOOL_CLOSURES):
+            school_closure_factory(school=school, date=date(2026, 12, 1 + day))
+
+        period_form = SchoolClosureForm(
+            data={"date": date(2026, 12, 23), "end_date": date(2027, 1, 6)},
+            school=school,
+        )
+        assert period_form.is_valid() is True, period_form.errors

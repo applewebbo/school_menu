@@ -149,7 +149,17 @@ class TestSchoolClosureModel:
         school = school_factory()
         closure = school_closure_factory(school=school, date=date(2026, 12, 8))
 
+        assert closure.is_period is False
         assert str(closure) == f"{school.name} [chiusura 08/12/2026]"
+
+    def test_period_str_and_is_period(self, school_factory, school_closure_factory):
+        school = school_factory()
+        closure = school_closure_factory(
+            school=school, date=date(2026, 12, 23), end_date=date(2027, 1, 6)
+        )
+
+        assert closure.is_period is True
+        assert str(closure) == f"{school.name} [chiusura 23/12/2026 - 06/01/2027]"
 
     def test_unique_constraint_on_school_date(
         self, school_factory, school_closure_factory

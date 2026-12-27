@@ -10,6 +10,14 @@ from datetime import date
 
 RELEASES: list[dict] = [
     {
+        "version": "2026.6.6",
+        "date": date(2026, 12, 27),
+        "notes": [
+            "Per i periodi di chiusura prolungati, la notifica «scuola chiusa» viene ora inviata solo il primo giorno indicando fino a quando la scuola resterà chiusa, evitando avvisi ripetuti nei giorni successivi.",
+            "Aggiornate le icone mostrate quando la scuola è chiusa durante l'anno o in pausa estiva.",
+        ],
+    },
+    {
         "version": "2026.6.5",
         "date": date(2026, 12, 27),
         "notes": [

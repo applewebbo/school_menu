@@ -566,3 +566,33 @@ def test_build_menu_notification_payload_skips_closure_lookup_when_flag_is_false
 
     assert payload is not None
     assert "Regular Menu" in payload["body"]
+
+
+def test_build_menu_notification_payload_when_has_closures_true_but_date_not_closed(
+    school,
+):
+    """When has_closures=True but target_date is not closed, fall through to regular menu."""
+    target_date = date(2026, 12, 14)
+    SimpleMeal.objects.create(
+        school=school,
+        day=1,
+        week=1,
+        season=School.Seasons.PRIMAVERILE,
+        type=Meal.Types.STANDARD,
+        menu="Regular Menu",
+    )
+    school.has_closures = True
+    school.save()
+
+    with (
+        patch("notifications.utils.get_current_date", return_value=(1, 1)),
+        patch("notifications.utils.calculate_week", return_value=1),
+        patch(
+            "notifications.utils.get_season", return_value=School.Seasons.PRIMAVERILE
+        ),
+        patch("notifications.utils.get_target_date", return_value=target_date),
+    ):
+        payload = build_menu_notification_payload(school)
+
+    assert payload is not None
+    assert "Regular Menu" in payload["body"]

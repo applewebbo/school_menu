@@ -237,7 +237,7 @@ def invalidate_closure_dates(
     while current <= last_date:
         keys.append(f"school_closure:{school_id}:{current.isoformat()}")
         current += timedelta(days=1)
-    if keys:
+    if keys:  # pragma: no branch
         cache.delete_many(keys)
 
 

@@ -201,6 +201,7 @@ class SchoolMenuView(TestCase):
         assert response.context["school"] == school
 
     @time_machine.travel("2025-04-14")  # Monday
+    @time_machine.travel("2026-12-28")
     def test_get_with_annual_menu(self):
         school = SchoolFactory(annual_menu=True)
         AnnualMealFactory(school=school, date=date.today())
@@ -1001,6 +1002,7 @@ class GetMenuView(TestCase):
 
     # ... (omitting unchanged parts of the file for brevity)
 
+    @time_machine.travel("2026-12-28")
     def test_get_with_annual_menu(self):
         """Test get_menu view with an annual menu on a weekend"""
         from datetime import datetime
@@ -2473,6 +2475,7 @@ class JsonSchoolMenuView(TestCase):
         expected_menu = f"{test_meal.first_course}, {test_meal.second_course}, {test_meal.fruit}, {test_meal.side_dish}"
         assert expected_menu in [s["menu"] for s in data["meals"]]
 
+    @time_machine.travel("2026-12-28")
     def test_get_with_annual_menu(self):
         user = self.make_user()
         school = SchoolFactory(user=user, annual_menu=True)

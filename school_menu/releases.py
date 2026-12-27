@@ -10,6 +10,15 @@ from datetime import date
 
 RELEASES: list[dict] = [
     {
+        "version": "2026.6.5",
+        "date": date(2026, 12, 27),
+        "notes": [
+            "Migliorata la grafica e la leggibilità delle sezioni «Giorni Speciali» e «Chiusure» nelle impostazioni della scuola, soprattutto su smartphone.",
+            "Corretto un problema per cui, passando da un giorno all'altro della settimana durante un periodo di chiusura, poteva comparire un menu vuoto invece dell'avviso di scuola chiusa.",
+            "Aggiunta la conferma automatica al salvataggio o all'eliminazione di chiusure e giorni speciali, con aggiornamento immediato della pagina del menu.",
+        ],
+    },
+    {
         "version": "2026.6.4",
         "date": date(2026, 12, 26),
         "notes": [

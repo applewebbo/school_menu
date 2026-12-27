@@ -6,6 +6,11 @@ from django.utils import timezone
 from import_export.admin import ImportExportModelAdmin
 from tablib import Dataset
 
+from .cache import (
+    invalidate_closure_dates,
+    invalidate_school_cache,
+    invalidate_special_meal_date,
+)
 from .models import (
     AnnualMeal,
     AuditLog,
@@ -14,6 +19,7 @@ from .models import (
     MenuImportDraft,
     MenuImportQuota,
     School,
+    SchoolClosure,
     SchoolTransfer,
     SimpleMeal,
     SiteSettings,
@@ -125,7 +131,7 @@ class SchoolAdmin(admin.ModelAdmin):
             },
         ),
     )
-    actions = ["import_csv_menu"]
+    actions = ["import_csv_menu", "clear_school_cache"]
     search_fields = ["name", "city"]
     autocomplete_fields = ["mirror_from"]
     list_filter = ["mirror_from"]
@@ -140,6 +146,29 @@ class SchoolAdmin(admin.ModelAdmin):
             ),
         ]
         return custom + urls
+
+    @admin.action(description="Svuota cache scuole selezionate")
+    def clear_school_cache(self, request, queryset):
+        count = 0
+        for school in queryset:
+            invalidate_school_cache(school.id, school.slug)
+            for closure in SchoolClosure.objects.filter(school=school):
+                invalidate_closure_dates(school.id, closure.date, closure.end_date)
+            for special_date in SpecialSimpleMeal.objects.filter(
+                school=school
+            ).values_list("date", flat=True):
+                invalidate_special_meal_date(school.id, special_date)
+            for special_date in SpecialDetailedMeal.objects.filter(
+                school=school
+            ).values_list("date", flat=True):
+                invalidate_special_meal_date(school.id, special_date)
+            count += 1
+        suffix = "a" if count == 1 else "e"
+        self.message_user(
+            request,
+            f"Cache svuotata per {count} scuol{suffix}.",
+            level=messages.SUCCESS,
+        )
 
     @admin.action(description="Importa CSV menu")
     def import_csv_menu(self, request, queryset):

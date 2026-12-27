@@ -1,9 +1,12 @@
 import io
+from datetime import date
 
 import pytest
+from django.contrib.messages import get_messages
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core import mail
-from django.test import Client, RequestFactory, TestCase
+from django.core.cache import cache
+from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
 from school_menu.admin import CsvImportForm, SchoolAdmin, SchoolTransferAdmin
@@ -15,10 +18,14 @@ from school_menu.models import (
     SimpleMeal,
     SiteSettings,
 )
+from school_menu.utils.meals import get_closure, get_special_meal
 from tests.school_menu.factories import (
+    SchoolClosureFactory,
     SchoolFactory,
     SchoolTransferFactory,
     SimpleMealFactory,
+    SpecialDetailedMealFactory,
+    SpecialSimpleMealFactory,
 )
 from tests.users.factories import UserFactory
 
@@ -602,3 +609,77 @@ class TestSiteSettingsAdmin(TestCase):
         self.assertEqual(response.status_code, 200)
         settings.refresh_from_db()
         assert settings.enable_ads is False
+
+
+@override_settings(
+    CACHES={
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "admin-clear-cache-test",
+        }
+    }
+)
+class TestClearSchoolCacheAction(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.superuser = UserFactory(is_staff=True, is_superuser=True)
+        self.client.force_login(self.superuser)
+
+    def test_clear_cache_single_school_flushes_page_closures_and_special_days(self):
+        school = SchoolFactory(menu_type=School.Types.SIMPLE)
+        closure_day = date(2026, 12, 24)
+        special_day = date(2026, 12, 18)
+        SchoolClosureFactory(
+            school=school, date=date(2026, 12, 23), end_date=date(2026, 12, 26)
+        )
+        SpecialSimpleMealFactory(school=school, date=special_day, menu="Pranzo Natale")
+
+        # Prime caches with stale values before running the admin action
+        cache.set(f"school_page:{school.slug}", "stale-page", 3600)
+        cache.set(f"school_closure:{school.id}:{closure_day.isoformat()}", False, 3600)
+        cache.set(f"special_meal:{school.id}:{special_day.isoformat()}:S", None, 3600)
+
+        url = reverse("admin:school_menu_school_changelist")
+        response = self.client.post(
+            url,
+            data={
+                "action": "clear_school_cache",
+                "_selected_action": [school.pk],
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        msgs = [str(m) for m in get_messages(response.wsgi_request)]
+        assert "Cache svuotata per 1 scuola." in msgs
+        assert cache.get(f"school_page:{school.slug}") is None
+        assert get_closure(school, closure_day) is True
+        assert get_special_meal(school, special_day).menu == "Pranzo Natale"
+
+    def test_clear_cache_multiple_schools_including_detailed_special_meals(self):
+        school_a = SchoolFactory(menu_type=School.Types.DETAILED)
+        school_b = SchoolFactory(menu_type=School.Types.SIMPLE)
+        special_day = date(2026, 12, 19)
+        SpecialDetailedMealFactory(
+            school=school_a, date=special_day, first_course="Lasagne"
+        )
+        cache.set(
+            f"special_meal:{school_a.id}:{special_day.isoformat()}:S", "stale", 3600
+        )
+
+        url = reverse("admin:school_menu_school_changelist")
+        response = self.client.post(
+            url,
+            data={
+                "action": "clear_school_cache",
+                "_selected_action": [school_a.pk, school_b.pk],
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        msgs = [str(m) for m in get_messages(response.wsgi_request)]
+        assert "Cache svuotata per 2 scuole." in msgs
+        assert (
+            cache.get(f"special_meal:{school_a.id}:{special_day.isoformat()}:S") is None
+        )

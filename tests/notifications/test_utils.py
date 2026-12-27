@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -462,6 +462,28 @@ def test_build_closure_notification_payload_tomorrow():
     assert payload == {
         "head": "Scuola chiusa domani Test School",
         "body": "La scuola sarà chiusa domani.",
+    }
+
+
+def test_build_closure_notification_payload_period_today():
+    school = School(name="Test School")
+    payload = build_closure_notification_payload(school, end_date=date(2027, 1, 6))
+
+    assert payload == {
+        "head": "Scuola chiusa oggi Test School",
+        "body": "La scuola è chiusa fino al 06/01/2027.",
+    }
+
+
+def test_build_closure_notification_payload_period_tomorrow():
+    school = School(name="Test School")
+    payload = build_closure_notification_payload(
+        school, is_previous_day=True, end_date=date(2027, 1, 6)
+    )
+
+    assert payload == {
+        "head": "Scuola chiusa domani Test School",
+        "body": "La scuola sarà chiusa fino al 06/01/2027.",
     }
 
 

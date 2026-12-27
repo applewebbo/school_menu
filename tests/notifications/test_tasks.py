@@ -360,6 +360,56 @@ def test_send_menu_notifications_closure_overrides_missing_menu(
     mock_send_notification.assert_called_once()
 
 
+@time_machine.travel("2026-12-23")  # First day of closure period
+@patch("notifications.tasks.send_test_notification")
+def test_send_menu_notifications_sends_period_end_date_on_first_day(
+    mock_send_notification, school_in_session
+):
+    """On the first day of a closure period, notify users with the end date (#341)."""
+    school_in_session.has_closures = True
+    school_in_session.save()
+    SchoolClosureFactory(
+        school=school_in_session,
+        date=date(2026, 12, 23),
+        end_date=date(2027, 1, 6),
+    )
+    AnonymousMenuNotificationFactory(
+        school=school_in_session,
+        daily_notification=True,
+        notification_time=AnonymousMenuNotification.SAME_DAY_9AM,
+    )
+
+    _send_menu_notifications(AnonymousMenuNotification.SAME_DAY_9AM)
+
+    mock_send_notification.assert_called_once()
+    args, _ = mock_send_notification.call_args
+    assert args[1]["body"] == "La scuola è chiusa fino al 06/01/2027."
+
+
+@time_machine.travel("2026-12-24")  # Second day of closure period
+@patch("notifications.tasks.send_test_notification")
+def test_send_menu_notifications_skips_subsequent_days_of_closure_period(
+    mock_send_notification, school_in_session
+):
+    """On subsequent days of a closure period, send no notification (#341)."""
+    school_in_session.has_closures = True
+    school_in_session.save()
+    SchoolClosureFactory(
+        school=school_in_session,
+        date=date(2026, 12, 23),
+        end_date=date(2027, 1, 6),
+    )
+    AnonymousMenuNotificationFactory(
+        school=school_in_session,
+        daily_notification=True,
+        notification_time=AnonymousMenuNotification.SAME_DAY_9AM,
+    )
+
+    _send_menu_notifications(AnonymousMenuNotification.SAME_DAY_9AM)
+
+    mock_send_notification.assert_not_called()
+
+
 @time_machine.travel("2025-08-18")  # A Monday
 @patch("notifications.tasks.settings")
 @patch("notifications.tasks.send_test_notification")

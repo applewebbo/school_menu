@@ -212,7 +212,8 @@ def invalidate_meal_cache(school_id: int) -> int:
         f"*meals:{school_id}:*",  # Weekly meals
         f"*annual_meals:{school_id}:*",  # Annual meals
         f"*special_meal:{school_id}:*",  # Special per-day override meals
-        f"*school_closure:{school_id}:*",  # Extraordinary closures
+        f"*school_closure:{school_id}:*",  # School closures (boolean)
+        f"*school_closure_info:{school_id}:*",  # School closure details (#341)
         f"*types_menu:{school_id}*",  # Types menus
         "*json_api*",  # JSON API cache (all schools, as cache_page uses complex keys)
     ]
@@ -235,7 +236,9 @@ def invalidate_closure_dates(
     keys = []
     current = start_date
     while current <= last_date:
-        keys.append(f"school_closure:{school_id}:{current.isoformat()}")
+        day_iso = current.isoformat()
+        keys.append(f"school_closure:{school_id}:{day_iso}")
+        keys.append(f"school_closure_info:{school_id}:{day_iso}")
         current += timedelta(days=1)
     if keys:  # pragma: no branch
         cache.delete_many(keys)

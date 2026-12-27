@@ -5,7 +5,7 @@ from django.utils import timezone
 from school_menu.models import School
 from school_menu.utils import (
     calculate_week,
-    get_closure,
+    get_closure_info,
     get_current_date,
     get_meals,
     get_meals_for_annual_menu,
@@ -17,15 +17,22 @@ from school_menu.utils import (
 logger = logging.getLogger(__name__)
 
 
-def build_closure_notification_payload(school, is_previous_day=False):
-    """Payload for an extraordinary closure day (#333): a dedicated "school
-    closed" message, sent instead of the regular menu notification."""
+def build_closure_notification_payload(school, is_previous_day=False, end_date=None):
+    """Payload for a closure day or start of a closure period (#333, #341)."""
     if is_previous_day:
         head = f"Scuola chiusa domani {school.name}"
-        body = "La scuola sarà chiusa domani."
+        body = (
+            f"La scuola sarà chiusa fino al {end_date:%d/%m/%Y}."
+            if end_date is not None
+            else "La scuola sarà chiusa domani."
+        )
     else:
         head = f"Scuola chiusa oggi {school.name}"
-        body = "La scuola è chiusa oggi."
+        body = (
+            f"La scuola è chiusa fino al {end_date:%d/%m/%Y}."
+            if end_date is not None
+            else "La scuola è chiusa oggi."
+        )
     return {"head": head, "body": body}
 
 
@@ -48,10 +55,14 @@ def build_menu_notification_payload(school, is_previous_day=False, meal_type="S"
     )
 
     # A closure overrides everything, regardless of menu_type/annual_menu (#333).
-    if school.has_closures and get_closure(
-        school, get_target_date(next_day=is_previous_day)
-    ):
-        return build_closure_notification_payload(school, is_previous_day)
+    if school.has_closures:
+        is_closed, _, end_date = get_closure_info(
+            school, get_target_date(next_day=is_previous_day)
+        )
+        if is_closed:
+            return build_closure_notification_payload(
+                school, is_previous_day, end_date=end_date
+            )
 
     if school.annual_menu:
         logger.info(

@@ -289,6 +289,34 @@ def get_closure(school: School, target_date) -> bool:
     return get_cached_or_query(cache_key, query_closure, timeout=CACHE_TTL_24_HOURS)
 
 
+def get_closure_info(school: School, target_date):
+    """
+    Return closure status for `school` on `target_date` (#341).
+
+    Returns a 3-tuple ``(is_closed, is_first_day, end_date)``:
+    - Not closed: ``(False, False, None)``
+    - Single closure day: ``(True, True, None)``
+    - First day of a period: ``(True, True, closure.end_date)``
+    - Subsequent day of a period: ``(True, False, closure.end_date)``
+    """
+    cache_key = f"school_closure_info:{school.id}:{target_date.isoformat()}"
+
+    def query_closure_info():
+        closure = SchoolClosure.objects.filter(
+            Q(date=target_date) | Q(date__lte=target_date, end_date__gte=target_date),
+            school=school,
+        ).first()
+        if closure is None:
+            return (False, False, None)
+        if closure.end_date is None:
+            return (True, True, None)
+        return (True, closure.date == target_date, closure.end_date)
+
+    return get_cached_or_query(
+        cache_key, query_closure_info, timeout=CACHE_TTL_24_HOURS
+    )
+
+
 def fill_missing_dates(school: School, meal_type: str) -> None:
     """
     Fill missing weekday dates with inactive annual meals.

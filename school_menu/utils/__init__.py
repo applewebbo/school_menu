@@ -36,6 +36,7 @@ from school_menu.utils.meals import (
     fill_missing_dates,
     get_alt_menu,
     get_closure,
+    get_closure_info,
     get_meals,
     get_meals_for_annual_menu,
     get_special_meal,
@@ -68,6 +69,7 @@ __all__ = [
     "get_meals_for_annual_menu",
     "get_special_meal",
     "get_closure",
+    "get_closure_info",
     "fill_missing_dates",
     # Notification utilities
     "get_notifications_status",

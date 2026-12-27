@@ -41,7 +41,7 @@ from school_menu.models import (
 )
 from school_menu.tasks import MISSING_MENU_WARNING_WEEKS
 from school_menu.utils.calendar import is_school_in_session
-from school_menu.utils.meals import get_closure
+from school_menu.utils.meals import get_closure_info
 from users.tokens import make_unsubscribe_token
 
 logger = logging.getLogger(__name__)
@@ -384,12 +384,25 @@ def _send_menu_notifications(notification_time: str) -> None:
             )
             continue
 
-        # An extraordinary closure (#333) takes priority over the "no menu defined"
-        # skip below: it actively sends a dedicated "school closed" notification
-        # instead of silently skipping, even if no menu happens to be defined for
-        # the date (e.g. an annual-menu school with a gap on that date).
-        if school.has_closures and get_closure(school, target_date):
-            payload = build_closure_notification_payload(school, is_previous_day)
+        # A closure (#333, #341) takes priority over the "no menu defined" skip
+        # below: single days and the first day of a period send a dedicated
+        # "school closed" notification, while subsequent days of a period are
+        # skipped silently.
+        if school.has_closures:
+            is_closed, is_first_day, end_date = get_closure_info(school, target_date)
+        else:
+            is_closed, is_first_day, end_date = False, False, None
+
+        if is_closed:
+            if not is_first_day:
+                logger.info(
+                    f"Skipping notification for {school.name} on "
+                    f"{target_date.strftime('%A')} (subsequent day of closure period)."
+                )
+                continue
+            payload = build_closure_notification_payload(
+                school, is_previous_day, end_date=end_date
+            )
         else:
             # No menu is ever defined for a closed day (e.g. Saturday/Sunday), so skip
             # it outright instead of falling through to a weekend-rollover substitute

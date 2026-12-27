@@ -199,28 +199,31 @@ class TestCacheInvalidation:
             result = invalidate_meal_cache(school_id)
 
             # Verify delete_pattern was called with correct patterns
-            assert mock_cache.delete_pattern.call_count == 7
+            assert mock_cache.delete_pattern.call_count == 8
             expected_patterns = [
                 f"*meal:{school_id}:*",
                 f"*meals:{school_id}:*",
                 f"*annual_meals:{school_id}:*",
                 f"*special_meal:{school_id}:*",
                 f"*school_closure:{school_id}:*",
+                f"*school_closure_info:{school_id}:*",
                 f"*types_menu:{school_id}*",
                 "*json_api*",
             ]
             for pattern in expected_patterns:
                 mock_cache.delete_pattern.assert_any_call(pattern)
 
-            # Verify it returns the total number of deleted keys (5 per pattern * 7 patterns)
-            assert result == 35
+            # Verify it returns the total number of deleted keys (5 per pattern * 8 patterns)
+            assert result == 40
 
             # invalidate_closure_dates always deletes the exact date keys via delete_many
             invalidate_closure_dates(school_id, date(2026, 12, 8), date(2026, 12, 9))
             mock_cache.delete_many.assert_called_once_with(
                 [
                     f"school_closure:{school_id}:2026-12-08",
+                    f"school_closure_info:{school_id}:2026-12-08",
                     f"school_closure:{school_id}:2026-12-09",
+                    f"school_closure_info:{school_id}:2026-12-09",
                 ]
             )
 

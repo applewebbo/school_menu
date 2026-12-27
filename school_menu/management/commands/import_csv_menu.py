@@ -85,7 +85,7 @@ class Command(BaseCommand):
         while True:
             csv_path = input("\nPercorso del file CSV: ").strip().strip("'\"")
             try:
-                with open(csv_path, encoding="utf-8") as f:
+                with open(csv_path) as f:
                     content = f.read()
                 break
             except FileNotFoundError:

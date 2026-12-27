@@ -54,7 +54,6 @@ class Command(BaseCommand):
             for file_season, season in seasons.items():
                 with open(
                     f"data/carlo_alberto/{folder}/{file_season}.csv",
-                    encoding="utf-8",
                 ) as f:
                     dataset = Dataset()
                     dataset.load(f.read(), format="csv")

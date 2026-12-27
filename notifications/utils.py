@@ -22,10 +22,10 @@ def build_closure_notification_payload(school, is_previous_day=False):
     closed" message, sent instead of the regular menu notification."""
     if is_previous_day:
         head = f"Scuola chiusa domani {school.name}"
-        body = "La scuola sarà chiusa domani per chiusura straordinaria."
+        body = "La scuola sarà chiusa domani."
     else:
         head = f"Scuola chiusa oggi {school.name}"
-        body = "La scuola è chiusa oggi per chiusura straordinaria."
+        body = "La scuola è chiusa oggi."
     return {"head": head, "body": body}
 
 

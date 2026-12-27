@@ -1,6 +1,6 @@
 import json
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import partial
 from typing import Any, cast
 
@@ -24,6 +24,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.template.response import TemplateResponse
 from django.urls import reverse
+from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from django.views.decorators.cache import cache_page
 from django.views.decorators.http import require_http_methods
@@ -609,11 +610,13 @@ def get_menu(
     current_week = calculate_week(current_iso_week, display_school.week_bias)
     is_today = week == current_week and day == current_day
 
-    # Same "only when it's today's real slot" gate as the special-day override
-    # above — a closure never applies to a day-switch to another weekday (#333).
+    # Check closure for the calendar date corresponding to the requested day
+    # in the current week so multi-day closure periods apply when switching
+    # weekdays (#338).
     is_closed = False
-    if is_today and display_school.has_closures:
-        is_closed = get_closure(display_school, get_target_date())
+    if week == current_week and display_school.has_closures:
+        slot_date = get_target_date() + timedelta(days=day - current_day)
+        is_closed = get_closure(display_school, slot_date)
 
     special_meal = None
     if (
@@ -783,6 +786,27 @@ def _special_meal_model_and_form(school: School) -> tuple[type, type]:
     return SpecialDetailedMeal, SpecialDetailedMealForm
 
 
+def _render_with_school_updated_toast(
+    request: HttpRequest,
+    school: School,
+    template_name: str,
+    context: dict[str, Any],
+) -> HttpResponse:
+    """Flush all caches for `school`, queue the standard 'aggiornata con successo'
+    toast, and append the OOB #messages swap to the rendered partial (#338)."""
+    invalidate_school_cache(school.id, school.slug)
+    messages.add_message(
+        request,
+        messages.SUCCESS,
+        format_html("<strong>{}</strong> aggiornata con successo", school.name),
+    )
+    partial_html = render_to_string(template_name, context, request=request)
+    messages_html = render_to_string(
+        "partials/_toggle_messages_oob.html", request=request
+    )
+    return HttpResponse(partial_html + messages_html)
+
+
 def _special_days_context(school: School) -> dict[str, Any]:
     model, _ = _special_meal_model_and_form(school)
     special_days = model.objects.filter(school=school)
@@ -821,7 +845,9 @@ def special_day_create(request: HttpRequest) -> HttpResponse:
             # #special_days section outside it, and the modal itself is closed
             # via the HX-Trigger (#317).
             context = {**_special_days_context(school), "oob": True}
-            response = render(request, "partials/_special_days.html", context)
+            response = _render_with_school_updated_toast(
+                request, school, "partials/_special_days.html", context
+            )
             response["HX-Trigger"] = "hide-modal"
             return response
     else:
@@ -839,7 +865,9 @@ def special_day_delete(request: HttpRequest, pk: int) -> HttpResponse:
     model, _ = _special_meal_model_and_form(school)
     special_day = get_object_or_404(model, pk=pk, school=school)
     special_day.delete()
-    return render(request, "partials/_special_days.html", _special_days_context(school))
+    return _render_with_school_updated_toast(
+        request, school, "partials/_special_days.html", _special_days_context(school)
+    )
 
 
 def _closures_context(school: School) -> dict[str, Any]:
@@ -894,7 +922,9 @@ def closure_create(request: HttpRequest) -> HttpResponse:
         if form.is_valid():
             form.save()
             context = {**_closures_context(school), "oob": True}
-            response = render(request, "partials/_closures.html", context)
+            response = _render_with_school_updated_toast(
+                request, school, "partials/_closures.html", context
+            )
             response["HX-Trigger"] = "hide-modal"
             return response
     else:
@@ -911,7 +941,9 @@ def closure_delete(request: HttpRequest, pk: int) -> HttpResponse:
     school = get_object_or_404(School, user=request.user)
     closure = get_object_or_404(SchoolClosure, pk=pk, school=school)
     closure.delete()
-    return render(request, "partials/_closures.html", _closures_context(school))
+    return _render_with_school_updated_toast(
+        request, school, "partials/_closures.html", _closures_context(school)
+    )
 
 
 @login_required

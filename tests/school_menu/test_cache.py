@@ -19,10 +19,16 @@ from school_menu.cache import (
     invalidate_school_list_cache,
     invalidate_school_meals,
     invalidate_school_page,
+    invalidate_special_meal_date,
     invalidate_types_menu,
 )
-from school_menu.utils.meals import get_closure
-from tests.school_menu.factories import SchoolClosureFactory, SchoolFactory
+from school_menu.models import School
+from school_menu.utils.meals import get_closure, get_special_meal
+from tests.school_menu.factories import (
+    SchoolClosureFactory,
+    SchoolFactory,
+    SpecialSimpleMealFactory,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -209,9 +215,14 @@ class TestCacheInvalidation:
             # Verify it returns the total number of deleted keys (5 per pattern * 7 patterns)
             assert result == 35
 
-            # When delete_pattern is present, invalidate_closure_dates is a no-op
-            invalidate_closure_dates(school_id, date(2026, 12, 8))
-            mock_cache.delete.assert_not_called()
+            # invalidate_closure_dates always deletes the exact date keys via delete_many
+            invalidate_closure_dates(school_id, date(2026, 12, 8), date(2026, 12, 9))
+            mock_cache.delete_many.assert_called_once_with(
+                [
+                    f"school_closure:{school_id}:2026-12-08",
+                    f"school_closure:{school_id}:2026-12-09",
+                ]
+            )
 
     @override_settings(
         CACHES={
@@ -236,6 +247,33 @@ class TestCacheInvalidation:
 
         closure.delete()
         assert get_closure(school, target_day) is False
+
+    @override_settings(
+        CACHES={
+            "default": {
+                "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                "LOCATION": "special-meal-invalidation-test",
+            }
+        }
+    )
+    def test_special_meal_save_and_delete_invalidate_locmem_cache(self):
+        """Adding or deleting a special meal invalidates cached get_special_meal() (#338)."""
+        cache.clear()
+        school = SchoolFactory(menu_type=School.Types.SIMPLE)
+        target_day = date(2026, 12, 18)
+
+        # Prime cache with stale value before save
+        cache.set(f"special_meal:{school.id}:{target_day.isoformat()}:S", "stale", 3600)
+
+        special = SpecialSimpleMealFactory(
+            school=school, date=target_day, menu="Menu Festa"
+        )
+        assert get_special_meal(school, target_day).pk == special.pk
+
+        special.delete()
+        assert get_special_meal(school, target_day) is None
+
+        invalidate_special_meal_date(school.id, target_day)
 
     def test_invalidate_school_cache_fallback(self):
         """

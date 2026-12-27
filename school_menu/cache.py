@@ -230,14 +230,25 @@ def invalidate_meal_cache(school_id: int) -> int:
 def invalidate_closure_dates(
     school_id: int, start_date: date, end_date: date | None = None
 ) -> None:
-    """Clear closure cache keys for non-pattern cache backends (e.g. LocMemCache)."""
-    if hasattr(cache, "delete_pattern"):
-        return
+    """Clear closure cache keys for the given date range."""
     last_date = end_date or start_date
+    keys = []
     current = start_date
     while current <= last_date:
-        cache.delete(f"school_closure:{school_id}:{current.isoformat()}")
+        keys.append(f"school_closure:{school_id}:{current.isoformat()}")
         current += timedelta(days=1)
+    if keys:
+        cache.delete_many(keys)
+
+
+def invalidate_special_meal_date(school_id: int, meal_date: date) -> None:
+    """Clear special-meal cache keys for the given date across all meal types."""
+    cache.delete_many(
+        [
+            f"special_meal:{school_id}:{meal_date.isoformat()}:{meal_type}"
+            for meal_type in ("S", "G", "L", "V", "P")
+        ]
+    )
 
 
 def invalidate_school_cache(school_id: int, school_slug: str | None = None) -> int:

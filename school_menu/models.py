@@ -14,6 +14,7 @@ from school_menu.cache import (
     invalidate_meal_cache,
     invalidate_school_cache,
     invalidate_site_settings_cache,
+    invalidate_special_meal_date,
 )
 from school_menu.constants import CACHE_TTL_24_HOURS
 
@@ -185,12 +186,15 @@ class SpecialSimpleMeal(models.Model):
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
         invalidate_meal_cache(self.school_id)
+        invalidate_special_meal_date(self.school_id, self.date)
         _sync_has_special_days(self.school_id)
 
     def delete(self, *args, **kwargs):
         school_id = self.school_id
+        meal_date = self.date
         super().delete(*args, **kwargs)
         invalidate_meal_cache(school_id)
+        invalidate_special_meal_date(school_id, meal_date)
         _sync_has_special_days(school_id)
 
 
@@ -226,12 +230,15 @@ class SpecialDetailedMeal(models.Model):
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
         invalidate_meal_cache(self.school_id)
+        invalidate_special_meal_date(self.school_id, self.date)
         _sync_has_special_days(self.school_id)
 
     def delete(self, *args, **kwargs):
         school_id = self.school_id
+        meal_date = self.date
         super().delete(*args, **kwargs)
         invalidate_meal_cache(school_id)
+        invalidate_special_meal_date(school_id, meal_date)
         _sync_has_special_days(school_id)
 
 

@@ -679,7 +679,7 @@ class SchoolClosureForm(DaisyErrorClassMixin, forms.ModelForm):
                 single_count = existing.filter(end_date__isnull=True).count()
                 if single_count >= MAX_SCHOOL_CLOSURES:
                     raise forms.ValidationError(
-                        f"Puoi creare al massimo {MAX_SCHOOL_CLOSURES} chiusure straordinarie."
+                        f"Puoi creare al massimo {MAX_SCHOOL_CLOSURES} giorni di chiusura."
                     )
 
         return cleaned_data

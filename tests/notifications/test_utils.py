@@ -451,7 +451,7 @@ def test_build_closure_notification_payload_today():
 
     assert payload == {
         "head": "Scuola chiusa oggi Test School",
-        "body": "La scuola è chiusa oggi per chiusura straordinaria.",
+        "body": "La scuola è chiusa oggi.",
     }
 
 
@@ -461,7 +461,7 @@ def test_build_closure_notification_payload_tomorrow():
 
     assert payload == {
         "head": "Scuola chiusa domani Test School",
-        "body": "La scuola sarà chiusa domani per chiusura straordinaria.",
+        "body": "La scuola sarà chiusa domani.",
     }
 
 

@@ -920,6 +920,40 @@ class GetMenuView(TestCase):
         assert response.context["meal"] == other_day_meal
         assert response.context["is_closed"] is False
 
+    @time_machine.travel("2026-12-28")  # Monday
+    def test_get_menu_day_switch_applies_closure_period_to_other_weekdays(self):
+        cache.clear()
+        school = SchoolFactory(
+            menu_type=School.Types.SIMPLE,
+            season_choice=School.Seasons.INVERNALE,
+            has_closures=True,
+            week_bias=0,
+        )
+        week, day = get_current_date()
+        adjusted_week = calculate_week(week, school.week_bias)
+        other_day = day + 1  # Tuesday 2026-12-29
+        SimpleMealFactory(
+            school=school,
+            day=other_day,
+            week=adjusted_week,
+            menu="Regular Menu Tuesday",
+            season=School.Seasons.INVERNALE,
+            type=Meal.Types.STANDARD,
+        )
+        SchoolClosureFactory(
+            school=school,
+            date=date(2026, 12, 23),
+            end_date=date(2027, 1, 6),
+        )
+
+        response = self.get(
+            "school_menu:get_menu", school.pk, adjusted_week, other_day, "S"
+        )
+
+        self.response_200(response)
+        assert response.context["meal"] is None
+        assert response.context["is_closed"] is True
+
     def test_get_with_simple_menu(self):
         school = SchoolFactory(
             menu_type=School.Types.SIMPLE, season_choice=School.Seasons.PRIMAVERILE
@@ -2910,6 +2944,8 @@ class TestClosureCreateView(TestCase):
 
         self.response_200(response)
         assertTemplateUsed(response, "partials/_closures.html")
+        assertTemplateUsed(response, "partials/_toggle_messages_oob.html")
+        self.assertContains(response, "aggiornata con successo")
         closure = school.schoolclosure_set.get()
         assert closure.date == date(2026, 12, 8)
         school.refresh_from_db()
